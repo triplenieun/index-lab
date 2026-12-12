@@ -1,0 +1,47 @@
+name: index-lab
+services:
+  api:
+    build: ./backend
+    restart: unless-stopped
+    mem_limit: 1400m
+    labels:
+      lab.wallet-revision: ${LAB_WALLET_REVISION:-initial}
+    environment:
+      LAB_DB_PATH: /data/index-lab.sqlite
+      LAB_SECURE_COOKIE: "true"
+      GITHUB_CLIENT_ID: ${GITHUB_CLIENT_ID:-}
+      GITHUB_CLIENT_SECRET: ${GITHUB_CLIENT_SECRET:-}
+      GITHUB_ADMIN_ID: ${GITHUB_ADMIN_ID:-}
+      LAB_ORACLE_URL: ${LAB_ORACLE_URL:-}
+      LAB_ORACLE_USER: ${LAB_ORACLE_USER:-INDEX_LAB}
+      LAB_ORACLE_PASSWORD: ${LAB_ORACLE_PASSWORD:-}
+      LAB_ORACLE_FREE_MB: ${LAB_ORACLE_FREE_MB:-0}
+      OCI_REGION: ${OCI_REGION:-ap-tokyo-1}
+      OCI_COMPARTMENT_ID: ${OCI_COMPARTMENT_ID:-}
+      OCI_DATABASE_ID: ${OCI_DATABASE_ID:-}
+    volumes:
+      - history:/data
+      - ${LAB_WALLET_DIR:-./oracle-wallet}:/wallet:ro
+    networks:
+      default:
+        aliases: [index-lab-api]
+  web:
+    build: ./frontend
+    restart: unless-stopped
+    depends_on: [api]
+    networks:
+      default: {}
+      portfolio:
+        aliases: [index-lab-web]
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/index-lab/ && wget -q -O /dev/null http://127.0.0.1/index-lab/api/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 9
+      start_period: 60s
+volumes:
+  history:
+networks:
+  portfolio:
+    external: true
+    name: ${PORTFOLIO_NETWORK:-portfolio_default}

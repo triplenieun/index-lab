@@ -1,0 +1,24 @@
+package lab;
+
+import java.util.List;
+import java.util.Map;
+
+public final class Models {
+    private Models() {}
+
+    public record Spec(String scenario, int size, String distribution, String operation,
+                       String predicate, String sort, String value, int repetitions,
+                       List<List<String>> indexes) {}
+    public record Preview(String sql, List<String> ddl, String expectation) {}
+    public record Step(int id, Integer parentId, String operation, String objectName,
+                       Long estimatedRows, Long actualRows, Double cost) {}
+    public record Variant(List<String> columns, Map<String, Double> metrics, List<Double> samples,
+                          List<Step> plan, String planText, List<String> insights) {}
+    public record Benchmark(Preview preview, List<Variant> variants, List<String> warnings) {}
+    public record Probe(boolean connected, Map<String, Boolean> capabilities, String message) {}
+
+    public interface Progress {
+        void report(int percent, String message);
+        boolean cancelled();
+    }
+}

@@ -1,0 +1,8 @@
+.env*
+.git
+node_modules
+dist
+*.log
+*.tsbuildinfo
+playwright-report
+test-results
