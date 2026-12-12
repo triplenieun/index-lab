@@ -1,0 +1,15 @@
+[Unit]
+Description=Deploy a verified Index Lab main revision
+Wants=network-online.target docker.service
+After=network-online.target docker.service
+ConditionPathExists=/var/lib/index-lab/source.json
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I /var/lib/index-lab/auto_deploy.py
+Environment=GIT_TERMINAL_PROMPT=0 PYTHONUNBUFFERED=1
+TimeoutStartSec=45min
+UMask=0077
+PrivateTmp=true
+NoNewPrivileges=true
+ProtectSystem=full

@@ -1,0 +1,10 @@
+[Unit]
+Description=Check whether the Index Lab certificate needs renewal twice a day
+
+[Timer]
+OnCalendar=*-*-* 00,12:10:00
+RandomizedDelaySec=30m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

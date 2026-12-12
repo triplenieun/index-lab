@@ -1,0 +1,7 @@
+services:
+  nginx:
+    ports:
+      - "0.0.0.0:443:443"
+    volumes:
+      - /var/lib/index-lab/letsencrypt:/etc/letsencrypt:ro
+      - /var/lib/index-lab/acme:/var/www/acme:ro
