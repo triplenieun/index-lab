@@ -23,7 +23,7 @@ function Options({label,value,items,onChange}:{label:string;value:string;items:R
     {Object.entries(items).map(([k,v])=><button key={k} aria-pressed={k===value} onClick={()=>onChange(k)}>{v}</button>)}
   </div></div>
 }
-function IndexEditor({spec,change}:{spec:Spec;change:(cols:string[][])=>void}){
+export function IndexEditor({spec,change}:{spec:Spec;change:(cols:string[][])=>void}){
   const indexes=spec.indexes
   const [edit,setEdit]=useState<number|null>(null)
   const move=(index:number,pos:number,delta:number)=>{
@@ -109,7 +109,11 @@ export default function Experiment({spec,update,session,mode,changeMode,usePrevi
   useEffect(()=>setRemaining(session.guestRemaining),[session])
   const [probe,setProbe]=useState<Probe>()
   const [pendingProbe,setPendingProbe]=useState(false)
-  const change=(next:Partial<Spec>)=>update({...spec,...next})
+  const change=(next:Partial<Spec>)=>{
+    const design={...spec,...next}
+    if(design.predicate!=='amount'||design.operation!=='SELECT'||design.sort!=='NONE')delete design.projection
+    update(design)
+  }
   const select=spec.operation==='SELECT'
   const guest=mode==='guest'
   const values=choices[spec.predicate]
@@ -183,6 +187,9 @@ export default function Experiment({spec,update,session,mode,changeMode,usePrevi
           }}/>
           {values&&<Select label={spec.predicate==='amount'?'금액 하한':'조건값'} value={spec.value} items={{common:values[0],rare:values[1]}} onChange={v=>change({value:v})}/>}
           <Select label="정렬" value={spec.sort} items={{NONE:'없음',ASC:'오름차순',DESC:'내림차순'}} onChange={sort=>change({sort})}/>
+          {spec.predicate==='amount'&&spec.sort==='NONE'&&<label className="aggregate-extra">
+            <input type="checkbox" checked={!!spec.projection} onChange={e=>change({projection:e.target.checked?'product':undefined})}/>
+            상품 번호 최댓값도 조회 (MAX)</label>}
         </div>:<div className="note"><Info/>동일한 1,000건을 {spec.operation==='INSERT'?'삽입':'수정'}하고 매 실행 후 롤백합니다.</div>}
       </div>
       <IndexEditor key={spec.scenario} spec={spec} change={indexes=>change({indexes})}/>

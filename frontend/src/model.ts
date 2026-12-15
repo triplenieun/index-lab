@@ -1,4 +1,5 @@
 export interface Spec {
+  projection?: 'product'
   scenario: string
   size: number
   distribution: string
@@ -106,7 +107,7 @@ export const runTitle = (s:Spec) => {
 export function covers(s:Spec,cols:string[]){
   if(s.operation!=='SELECT')return false
   const fields:Record<string,string[]>={customer:['customer_id'],customer_date:['customer_id','order_date'],status:['status'],date:['order_date'],date_function:['order_date'],amount:[],region:['region']}
-  return ['amount',...fields[s.predicate],...(s.sort==='NONE'?[]:['customer_id','order_date'])].every(field=>cols.includes(field))
+  return ['amount',...fields[s.predicate],...(s.projection==='product'?['product_id']:[]),...(s.sort==='NONE'?[]:['customer_id','order_date'])].every(field=>cols.includes(field))
 }
 export const stamp = (t:string) => new Date(t).toLocaleString('ko-KR',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})
 export const isPending = (r:Run) => r.status==='QUEUED'||r.status==='RUNNING'

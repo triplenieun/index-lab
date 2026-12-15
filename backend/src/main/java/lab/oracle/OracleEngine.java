@@ -196,7 +196,7 @@ public class OracleEngine {
     }
 
     private record Row(long customer, LocalDateTime date, long amount) {}
-    private record Result(long rows, Long sum, List<Row> ordered) {}
+    private record Result(long rows, Long sum, Long maxProduct, List<Row> ordered) {}
     private record Measurement(Result result, double wallMs, Long redo) {}
 
     private static void checkResult(Result baseline, Result actual) {
@@ -213,7 +213,8 @@ public class OracleEngine {
             Measurement sample = session.withStatement(sql, statement -> {
                 statement.setFetchSize(128);
                 long start = System.nanoTime();
-                Result result = query ? select(statement, top) : new Result(statement.executeUpdate(), null, List.of());
+                Result result = query ? select(statement, top, spec.projection() != null)
+                                      : new Result(statement.executeUpdate(), null, null, List.of());
                 return new Measurement(result, millis(start), null);
             });
             if (!query && sample.result().rows() != 1000) {
@@ -227,19 +228,24 @@ public class OracleEngine {
         }
     }
 
-    private static Result select(PreparedStatement statement, boolean top) throws SQLException {
+    private static Result select(PreparedStatement statement, boolean top, boolean product) throws SQLException {
         try (var rs = statement.executeQuery()) {
             if (top) {
                 var rows = new ArrayList<Row>();
                 while (rs.next()) rows.add(new Row(rs.getLong(1), rs.getTimestamp(2).toLocalDateTime(), rs.getLong(3)));
-                return new Result(rows.size(), null, rows);
+                return new Result(rows.size(), null, null, rows);
             }
             if (!rs.next()) throw new IllegalStateException("집계 결과가 없습니다.");
             long count = rs.getLong(1);
             long sum = rs.getLong(2);
             Long amount = rs.wasNull() ? null : sum;
+            Long maxProduct = null;
+            if (product) {
+                long id = rs.getLong(3);
+                if (!rs.wasNull()) maxProduct = id;
+            }
             if (rs.next()) throw new IllegalStateException("예상하지 못한 집계 결과입니다.");
-            return new Result(count, amount, List.of());
+            return new Result(count, amount, maxProduct, List.of());
         }
     }
 

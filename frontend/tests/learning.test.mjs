@@ -21,27 +21,35 @@ function checkIndexes(indexes) {
   }
 }
 
-test('the twelve lessons each connect a prediction and concept quiz to the intended topic', () => {
+test('the twenty lessons each connect a prediction and concept quiz to its stable topic', () => {
   // Check the selected answers as well as the bounds. A reordered list can leave an index in range.
   const topics = [
-    [/행과 블록/, /공간/, /여러 건/],
-    [/전체 테이블 스캔/, /테이블을 훑/, /조건에 맞는 주문/],
-    [/B-Tree/, /구간/, /같은 깊이/],
-    [/ROWID/, /테이블에서/, /행이 저장된 위치/],
-    [/선택도/, /비율이 커/, /^5%$/],
-    [/복합 인덱스/, /고객 번호 → 날짜/, /한 지역 안/],
-    [/커버링/, /고객 번호와 금액/, /테이블 접근/],
-    [/정렬/, /고객 번호와 주문 날짜/, /더 많이 읽고/],
-    [/날짜 함수/, /범위 조건/, /16일 자정보다 작다/],
-    [/편중/, /드문 제주/, /값별 분포/],
-    [/쓰기/, /리두가 늘/, /같은 원래 값/],
-    [/옵티마이저/, /전체 스캔/, /비용을 12로 추정/]
+    ['sql', /2건과 8천 원/, /한 행/],
+    ['blocks', /두 건 모두/, /여러 건/],
+    ['full', /뒤쪽 블록/, /조건에 맞는 주문/],
+    ['index', /할당된 공간/, /행 주소/],
+    ['plan', /실제 계획/, /주문 9건에서 한 줄/],
+    ['btree', /구간/, /같은 깊이/],
+    ['rowid', /테이블에서/, /행이 저장된 위치/],
+    ['cache', /디스크 읽기는 0/, /측정 구간/],
+    ['metrics', /응답 시간은 비슷/, /중앙값/],
+    ['selectivity', /비율이 커/, /^5%$/],
+    ['clustering', /블록에 모인/, /캐시에 따라 실제 읽기/],
+    ['composite', /고객 번호 → 날짜/, /한 지역 안/],
+    ['covering', /고객 번호와 금액/, /테이블 접근/],
+    ['sort', /고객 번호와 주문 날짜/, /더 많이 읽고/],
+    ['function', /범위 조건/, /16일 자정보다 작다/],
+    ['skew', /드문 제주/, /값별 분포/],
+    ['statistics', /자주 나타나는지/, /작게 추정/],
+    ['optimizer', /전체 스캔/, /비용을 12로 추정/],
+    ['write', /리두가 늘/, /같은 원래 값/],
+    ['mission', /고객 번호 → 주문 날짜/, /읽기 비용을 비교/]
   ]
   assert.equal(lessons.length, topics.length)
   for (const [i, lesson] of lessons.entries()) {
-    const [title, prediction, quiz] = topics[i]
-    assert.match(lesson.title, title)
-    for (const field of ['concept','question','why','feedback','watch']) {
+    const [slug, prediction, quiz] = topics[i]
+    assert.equal(lesson.slug, slug)
+    for (const field of ['title','concept','question','why','feedback','watch']) {
       assert.ok(lesson[field].trim(), lesson.title + ' · ' + field)
     }
     assert.ok(lesson.terms.length > 0 && lesson.terms.every(([word, meaning]) => word && meaning))
@@ -54,10 +62,16 @@ test('the twelve lessons each connect a prediction and concept quiz to the inten
       assert.match(items[answer], expected, lesson.title)
     }
     if (lesson.settings.indexes) checkIndexes(lesson.settings.indexes)
-    assert.equal(lesson.settings.operation ?? 'SELECT', i === 10 ? 'UPDATE' : 'SELECT')
+    assert.equal(lesson.settings.operation ?? 'SELECT', slug === 'write' ? 'UPDATE' : 'SELECT')
   }
-  assert.equal(lessons[8].scenario, 'function')
-  assert.equal(lessons[10].scenario, 'write')
+  const bySlug = Object.fromEntries(lessons.map(item => [item.slug,item]))
+  assert.equal(bySlug.function.scenario, 'function')
+  assert.equal(bySlug.write.scenario, 'write')
+  assert.equal(bySlug.selectivity.settings.predicate, 'amount')
+  assert.equal(bySlug.selectivity.settings.projection, 'product')
+  assert.deepEqual(bySlug.selectivity.settings.indexes, [['amount']])
+  assert.equal(bySlug.mission.scenario, 'sort')
+  assert.equal(bySlug.mission.settings.distribution, 'skewed')
 })
 
 function checkedFollowUps(spec) {
@@ -103,6 +117,15 @@ test('date suggestions compare the same day in both directions and avoid inactiv
     assert.ok(next.some(target => isDeepStrictEqual(target,{...spec,predicate:to})))
     assert.ok(next.every(target => target.value === spec.value))
   }
+})
+
+test('the selectivity follow-up varies the amount bound while keeping the non-covering projection', () => {
+  const lesson = lessons.find(item => item.slug === 'selectivity')
+  const spec = {...select, scenario:lesson.scenario, ...lesson.settings}
+  assert.equal(spec.projection, 'product')
+  const next = checkedFollowUps(spec)
+  assert.ok(next.some(target => isDeepStrictEqual(target, {...spec,value:'common'})))
+  assert.ok(next.every(target => target.projection === 'product'))
 })
 
 test('write suggestions can switch between INSERT and UPDATE without modifying any SELECT-only filter', () => {

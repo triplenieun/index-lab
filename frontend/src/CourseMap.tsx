@@ -1,9 +1,10 @@
 import {ArrowRight, Check, ChevronRight, Database, GitBranch, Layers, ScanLine, Search, Route, SlidersHorizontal, ArrowDownUp, CalendarDays, ChartColumn, PencilLine, Waypoints, BookOpen, CircleCheck} from 'lucide-react'
 import {lessons} from './lessons'
+import {ListFilter, FileSearch, ListTree, MemoryStick, Gauge, Grid3x3, ChartNoAxesCombined, Trophy} from 'lucide-react'
 
 export const lessonNumber=(i:number)=>String(i+1).padStart(2,'0')
-const icons=[Database,ScanLine,GitBranch,Route,Search,Layers,Waypoints,ArrowDownUp,CalendarDays,ChartColumn,PencilLine,SlidersHorizontal]
-const sections=['데이터를 찾는 과정','인덱스 설계와 조회 비용','실전에서 달라지는 선택']
+const icons=[ListFilter,Database,ScanLine,FileSearch,ListTree,GitBranch,Route,MemoryStick,Gauge,Search,Grid3x3,Layers,Waypoints,ArrowDownUp,CalendarDays,ChartColumn,ChartNoAxesCombined,SlidersHorizontal,PencilLine,Trophy]
+const sections=['데이터를 찾는 과정','탐색과 성능 측정','인덱스 설계','실무 판단과 종합 실습']
 
 function IndexIllustration(){
   const boxes=[[53,158],[143,158],[233,158],[323,158]]
@@ -37,11 +38,12 @@ export function CourseMap({done}:{done:number[]}){
   return <div className="course">
     <section className="course-hero">
       <div>
-        <div className="course-label"><BookOpen/> 인덱스 기초 과정</div>
+        <div className="course-label"><BookOpen/> 인덱스 학습 과정 · 4개 단원</div>
         <h1>인덱스는 왜 빠를까요?</h1>
         <p>주문 한 건을 찾는 과정부터 시작해요. 그림으로 원리를 익히고<br className="wide-only"/> 실제 Oracle에서 내 예상과 결과를 비교해 보세요.</p>
         <div className="course-cta">
-          <a className="primary" href={'#/learn/'+(next<0?1:next+1)}>{next<0?'처음부터 복습하기':done.length?'이어서 학습하기':'첫 수업 시작하기'} <ArrowRight/></a>
+          <a className="primary" href={'#/learn/'+lessons[Math.max(0,next)].slug}>{next<0?'처음부터 복습하기':done.length?'이어서 학습하기':'첫 수업 시작하기'} <ArrowRight/></a>
+          <a className="text-action" href="#/learn/mission"><Trophy/>종합 실습</a>
           <a className="text-action" href="#/lab">자유 실험으로 이동 <ChevronRight/></a>
         </div>
       </div>
@@ -54,10 +56,10 @@ export function CourseMap({done}:{done:number[]}){
     <div className="course-groups">
       {sections.map((section,g)=><section key={section} className={'panel course-group part-'+g}>
         <h3><span>{g+1}</span>{section}</h3>
-        {lessons.slice(4*g,4*g+4).map((item,j)=>{
-          const i=g*4+j,Icon=icons[i]
+        {lessons.slice(5*g,5*g+5).map((item,j)=>{
+          const i=g*5+j,Icon=icons[i]
           const complete=done.includes(i)
-          return <a key={i} className={'course-link'+(next===i?' next':'')+(complete?' done':'')} href={'#/learn/'+(i+1)}>
+          return <a key={i} className={'course-link'+(next===i?' next':'')+(complete?' done':'')} href={'#/learn/'+item.slug}>
             <span className="course-icon">{complete?<CircleCheck/>:<Icon/>}</span>
             <span><small>{lessonNumber(i)} {complete?'· 완료':''}</small><strong>{item.title}</strong></span>
             <ChevronRight/>

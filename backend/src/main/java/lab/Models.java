@@ -8,7 +8,15 @@ public final class Models {
 
     public record Spec(String scenario, int size, String distribution, String operation,
                        String predicate, String sort, String value, int repetitions,
-                       List<List<String>> indexes) {}
+                       List<List<String>> indexes,
+                       @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                       String projection) {
+        // Older stored designs and their guest cache keys omit the default projection.
+        public Spec(String scenario, int size, String distribution, String operation,
+                    String predicate, String sort, String value, int repetitions, List<List<String>> indexes) {
+            this(scenario, size, distribution, operation, predicate, sort, value, repetitions, indexes, null);
+        }
+    }
     public record Preview(String sql, List<String> ddl, String expectation) {}
     public record Step(int id, Integer parentId, String operation, String objectName,
                        Long estimatedRows, Long actualRows, Double cost) {}

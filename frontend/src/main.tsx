@@ -8,6 +8,7 @@ import Learn from './Learn'
 import 'pretendard/dist/web/variable/pretendardvariable.css'
 import './style.css'
 import './learning.css'
+import './mission.css'
 const Results = lazy(()=>import('./Results'))
 const History = lazy(()=>import('./History'))
 
@@ -32,7 +33,7 @@ function Dialog({kind,close,session,visit}:{kind:'guide'|'login';close:()=>void;
           <li><b>SQL과 탐색 경로를 살펴보세요.</b><p>작은 예시 데이터에서 한 단계씩 재생해 원본 테이블을 다시 읽는지 확인하세요. 실제 Oracle이 선택한 연산은 결과의 실행 계획에서 확인하세요.</p></li>
           <li><b>실제 측정값을 비교하세요.</b><p>준비 실행 2회를 제외한 실행 시간과 논리적 읽기, 인덱스 크기를 확인하세요. {!session.admin&&'방문자 측정은 IP당 최근 1시간에 '+session.guestLimit+'회까지 가능하고, 같은 조건의 기존 결과를 열면 횟수를 쓰지 않아요.'}</p></li>
         </ol>
-        <a className="primary" href="#/learn" onClick={close}>12단계 학습하기 <ArrowRight/></a>
+        <a className="primary" href="#/learn" onClick={close}>20단계 학습하기 <ArrowRight/></a>
         {!session.admin&&<button className="text-action" onClick={visit}>방문자 실험 열기 <ArrowRight/></button>}
         <a className={session.admin?'primary':'text-action'} href="#/history" onClick={close}>실험 기록 보기 <ArrowRight/></a>
       </>:<>

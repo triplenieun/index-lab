@@ -1,6 +1,7 @@
 import {useEffect, useState} from 'react'
 import './insight.css'
 import {lessonReference, predictionFor} from './learning'
+import {lessons} from './lessons'
 import {ArrowRight, ChartNoAxesColumn, CircleAlert, Clock3, CopyPlus, Cpu, CircleHelp, GitFork, Globe, HardDrive, Lightbulb, Link2, Lock, RotateCcw, Square} from 'lucide-react'
 import {Detail, errorMessage, isPending, request, Run, runTitle, stamp, Step, Variant, visibility} from './model'
 import {description, identical, ViewProps} from './History'
@@ -114,12 +115,16 @@ function Analysis({pair,admin}:{pair:Pair;admin:boolean}){
   </>
 }
 function Comparison({details,admin,load,lessonIndex}:{details:Detail[];admin:boolean;load:LoadExperiment;lessonIndex?:number}){
-  const [metric,setMetric]=useState('wallMs')
+  const firstMetric:Record<string,string>={blocks:'bufferGets',full:'bufferGets',btree:'blevel',rowid:'bufferGets',cache:'diskReads',
+    metrics:'medianMs',selectivity:'selectivity',clustering:'clusteringFactor',composite:'bufferGets',covering:'bufferGets',
+    skew:'selectivity',optimizer:'cost',write:'redoBytes',mission:'medianMs'}
+  const initial=firstMetric[lessons[lessonIndex??-1]?.slug]||'wallMs'
+  const [metric,setMetric]=useState(initial)
   const [group,setGroup]=useState('실행 성능')
   const [tab,setTab]=useState(0)
   const [focus,setFocus]=useState(details[0].result!.variants.length-1)
   const [reference,setReference]=useState(()=>lessonReference(lessonIndex??-1,focus))
-  const [level,setLevel]=useState('초급')
+  const [level,setLevel]=useState(()=>Object.keys(levels).find(l=>levels[l].includes(initial))||'초급')
   const detail=details[tab]
   const [stepId,setStep]=useState<number>()
   const choose=(index:number,base:number)=>{if(index!==focus)setStep(undefined);setFocus(index);setReference(base)}

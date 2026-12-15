@@ -49,7 +49,7 @@ export function Insight({detail,focus,reference,choose,theory}:Pair){
     {theory&&<aside className="prediction-note">
       <strong><Target/>내 예상 · {theory.pick}</strong>
       <span>{theory.lesson!=null?lessonObservation(detail,theory.lesson):observedTiming(variants)}</span>
-      {theory.lesson!==undefined&&lessons[theory.lesson]&&<a href={'#/learn/'+(theory.lesson+1)+'/practice'}>수업으로 돌아가기 <ArrowRight/></a>}
+      {theory.lesson!==undefined&&lessons[theory.lesson]&&<a href={'#/learn/'+lessons[theory.lesson].slug+'/practice'}>수업으로 돌아가기 <ArrowRight/></a>}
     </aside>}
     <div className="findings-grid">
       <div aria-live="polite"><strong>{story.headline}</strong><p>{story.reason}</p>
@@ -70,6 +70,8 @@ export function Insight({detail,focus,reference,choose,theory}:Pair){
 
 export function Walkthrough({detail,focus,reference,choose,stepId,setStep}:Pair){
   const variant=detail.result!.variants[focus]
+  const base=detail.result!.variants[reference]
+  const operations=(v:Variant)=>observed(v)?v.plan.map(s=>s.operation):undefined
   const steps=orderedPlan(variant.plan)
   const current=steps.find(s=>s.id===stepId)
   return <section className="panel analysis walkthrough">
@@ -85,6 +87,7 @@ export function Walkthrough({detail,focus,reference,choose,stepId,setStep}:Pair)
         <span>{i+1}</span><code>{s.operation}</code><span>{explainStep(s,detail.spec,variant)}</span><ChevronRight/>
       </button></li>)}</ol>
       {current&&<Traversal spec={detail.spec} operation={current.operation} focus={focus} reference={reference}
+         focusOperations={operations(variant)} referenceOperations={operations(base)}
          onFocus={i=>choose(i,i===reference?focus:reference)}
          onReference={i=>choose(i===focus?reference:focus,i)}/>}
     </>}
@@ -94,12 +97,12 @@ export function Walkthrough({detail,focus,reference,choose,stepId,setStep}:Pair)
 export type LoadExperiment=(s:Spec,f?:FollowUp)=>void
 export function NextExperiments({detail,load,theory}:{detail:Detail;load:LoadExperiment;theory?:Prediction}){
   const list=followUps(detail.spec)
-  const byScenario:Record<string,number>={customer:4,composite:6,sort:8,covering:7,function:9,skew:10,write:11,selectivity:5}
-  const lesson=theory?.lesson===undefined?byScenario[detail.spec.scenario]:theory.lesson+1
+  const byScenario:Record<string,string>={customer:'rowid',composite:'composite',sort:'sort',covering:'covering',function:'function',skew:'skew',write:'write',selectivity:'selectivity'}
+  const lesson=theory?.lesson===undefined?lessons.find(l=>l.slug===byScenario[detail.spec.scenario]):lessons[theory.lesson]
   return <section className="panel analysis next-tests">
     <div className="panel-head"><h2>조건 하나만 바꿔 보기</h2>
-      {lessons[lesson-1]&&<a href={'#/learn/'+lesson+(theory?.lesson!=null?'/quiz':'')} className="text-action">
-        {lessons[lesson-1].title} {theory?.lesson!=null?'퀴즈 풀기':'학습하기'} <ArrowRight/></a>}
+      {lesson&&<a href={'#/learn/'+lesson.slug+(theory?.lesson!=null?'/quiz':'')} className="text-action">
+        {lesson.title} {theory?.lesson!=null?'퀴즈 풀기':'학습하기'} <ArrowRight/></a>}
     </div>
     <p className="muted">카드를 고르면 자유 실험에서 변경된 설정을 확인할 수 있어요. 실행 후 이번 기록과 나란히 비교합니다.</p>
     <div>{list.map(({target,watch,label})=><button key={label} onClick={()=>load(target,{from:detail.id,target,label})}>
@@ -113,6 +116,7 @@ function setting(s:Spec,key:string){
     case 'size':return sizeLabel(s.size)
     case 'distribution':return s.distribution==='skewed'?'편중':'균등'
     case 'predicate':return predicates[s.predicate]
+    case 'projection':return s.projection?'상품 번호 최댓값 포함':'기본 집계'
     case 'value':return choices[s.predicate]?.[s.value==='rare'?1:0]??'해당 없음'
     case 'sort':return s.sort==='NONE'?'정렬 없음':s.sort
     case 'repetitions':return s.repetitions+'회'
@@ -123,7 +127,7 @@ function setting(s:Spec,key:string){
 
 export function AcrossRuns({details}:{details:Detail[]}){
   const [after,before]=details
-  const attrs:Record<string,string>={size:'규모',distribution:'분포',operation:'SQL 유형',predicate:'조회 조건',sort:'정렬',value:'조건값',repetitions:'반복 횟수',indexes:'인덱스 구성'}
+  const attrs:Record<string,string>={size:'규모',distribution:'분포',operation:'SQL 유형',predicate:'조회 조건',projection:'집계 대상',sort:'정렬',value:'조건값',repetitions:'반복 횟수',indexes:'인덱스 구성'}
   const differences=Object.keys(attrs).filter(k=>JSON.stringify(after.spec[k as keyof Spec])!==JSON.stringify(before.spec[k as keyof Spec]))
   const rows=after.result!.variants.map((v,i)=>({v,other:before.result!.variants[i],i})).filter(r=>r.other)
   return <section className="panel analysis run-diff">

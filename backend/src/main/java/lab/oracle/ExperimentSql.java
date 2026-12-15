@@ -37,6 +37,10 @@ final class ExperimentSql {
                 || !spec.operation().equals("SELECT") || spec.scenario().equals("write"))) {
             throw new IllegalArgumentException("방문자 실험은 조회 시나리오에서 10만 건을 대상으로 SELECT를 5회 측정합니다.");
         }
+        if (spec.projection() != null && !("product".equals(spec.projection()) &&
+                "SELECT".equals(spec.operation()) && "amount".equals(spec.predicate()) && "NONE".equals(spec.sort()))) {
+            throw new IllegalArgumentException("상품 번호 집계는 정렬 없는 금액 범위 조회에서만 지원합니다.");
+        }
         var indexes = spec.indexes();
         if (indexes == null || indexes.size() > 2 || new HashSet<>(indexes).size() != indexes.size()) {
             throw new IllegalArgumentException("서로 다른 인덱스를 최대 두 개 선택하세요.");
@@ -61,11 +65,14 @@ final class ExperimentSql {
                 SET amount = amount + 100, status = CASE status WHEN 'COMPLETE' THEN 'PENDING' ELSE 'COMPLETE' END
                 WHERE order_id BETWEEN 1 AND 1000""";
             default -> spec.sort().equals("NONE")
-                ? "SELECT COUNT(*) AS matched_rows, SUM(amount) AS total_amount\nFROM {orders}\nWHERE " + where(spec)
+                ? "SELECT COUNT(*) AS matched_rows, SUM(amount) AS total_amount"
+                    + (spec.projection() == null ? "" : ", MAX(product_id) AS max_product_id")
+                    + "\nFROM {orders}\nWHERE " + where(spec)
                 : "SELECT customer_id, order_date, amount\nFROM {orders}\nWHERE " + where(spec)
                     + "\nORDER BY order_date " + spec.sort() + " FETCH FIRST 100 ROWS ONLY";
         };
         String lesson = spec.operation().equals("SELECT") ? LESSONS.get(spec.scenario()) : LESSONS.get("write");
+        if (spec.projection() != null) lesson = "상품 번호도 필요해 금액 인덱스만으로 집계를 마칠 수 없어요. 금액 하한만 바꿔 일치 건수와 읽기 비용을 비교하세요.";
         return new Preview(tables.render(sql), indexes.stream().map(columns ->
             tables.render("CREATE INDEX {trial_index} ON {orders} (" + String.join(", ", columns) + ")")).toList(), lesson);
     }

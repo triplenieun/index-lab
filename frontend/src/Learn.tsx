@@ -2,22 +2,29 @@ import {useEffect, useMemo, useState} from 'react'
 import {ArrowLeft, ArrowRight, BookOpen, Check, CheckCircle2, ChevronRight, CircleHelp, FlaskConical, Lightbulb, Lock, RotateCcw, Search} from 'lucide-react'
 import {CourseMap, lessonNumber} from './CourseMap'
 import {lessons, type Lesson} from './lessons'
-import {attemptFor, followUps, lessonReference, progressKey, rememberAttempt, savePrediction, type FollowUp} from './learning'
+import {attemptFor, completed, followUps, legacyTopics, lessonReference, progressKey, rememberAttempt, savePrediction, type FollowUp} from './learning'
 import {Detail, errorMessage, initial, isPending, preset, Preview, request, Session, Spec, stamp} from './model'
-import {format, value, variantLabel} from './metrics'
+import {format, metrics, value, variantLabel} from './metrics'
+import {ConceptDemo} from './ConceptDemo'
+import {Mission} from './Mission'
 import {explainComparison, lessonObservation, pathLabel} from './explain'
 import {Traversal} from './Traversal'
 import {CodePanel} from './Experiment'
 
 type Props={id?:string;section?:string;session:Session;load:(s:Spec,f?:FollowUp)=>void;notice:(s:string)=>void}
 const steps=[['concept','개념 이해'],['trace','탐색 과정'],['practice','예측과 실험'],['quiz','확인 퀴즈']]
-function readProgress():number[]{
-  try{
-    const list=JSON.parse(localStorage.getItem(progressKey)||'[]')
-    return Array.isArray(list)?lessons.map((_,i)=>i).filter(i=>list.includes(i)):[]
-  }catch{return []}
+const topics=lessons.map(l=>l.slug)
+function readProgress(){return completed(topics,key=>localStorage.getItem(key))}
+function jump(n:number,step=0){return '#/learn/'+topics[n]+'/'+steps[step][0]}
+const diagrams=['plan','cache','metrics','clustering','statistics']
+const emphasis:Record<string,string[]>={
+  sql:['rows','wallMs'],blocks:['rows','bufferGets'],full:['rows','bufferGets'],index:['rows','indexBytes'],
+  btree:['blevel','leafBlocks','bufferGets'],rowid:['rows','bufferGets','wallMs'],
+  cache:['bufferGets','diskReads','readBytes'],metrics:['medianMs','p95Ms','wallMs','cpuMs','bufferGets'],
+  selectivity:['rows','selectivity','bufferGets'],clustering:['clusteringFactor','rows','bufferGets'],
+  skew:['rows','selectivity','bufferGets'],statistics:['rows','selectivity','bufferGets'],
+  optimizer:['cost','bufferGets','wallMs'],write:['rows','redoBytes','indexBytes','wallMs']
 }
-function jump(n:number,step=0){return '#/learn/'+(n+1)+'/'+steps[step][0]}
 
 function Choices({options,pick,change,answer}:{options:string[];pick?:number;change:(i:number)=>void;answer?:number}){
   return <div className="practice-options">{options.map((o,i)=>
@@ -51,17 +58,18 @@ function Report({detail,lesson,load}:{detail:Detail;lesson:Lesson;load:Props['lo
   const last=variants.length-1
   const index=lessons.indexOf(lesson)
   const compare=explainComparison(detail,last,lessonReference(index,last))
-  const fields=detail.spec.operation==='SELECT'?['rows','bufferGets','indexBytes','wallMs']:['rows','redoBytes','indexBytes','wallMs']
+  const fields=emphasis[lesson.slug]??['rows','bufferGets','indexBytes','wallMs']
+  const rowsLabel=detail.spec.operation!=='SELECT'?'변경 건수':detail.spec.sort!=='NONE'?'반환 건수':'일치 주문'
   const next=followUps(detail.spec)[0]
   return <div className="study-report">
     <h3>Oracle 측정 결과</h3><small>{stamp(detail.createdAt)} · 각 설계 {detail.spec.repetitions}회 측정</small>
-    <div className="table-wrap"><table><thead><tr><th>설계</th><th>접근 경로</th><th>처리 건수</th>
-      <th>{fields[1]==='bufferGets'?'논리적 읽기':'리두 로그'}</th><th>인덱스 크기</th><th>평균 시간</th></tr></thead>
+    <div className="table-wrap"><table><thead><tr><th>설계</th><th>접근 경로</th>
+      {fields.map(k=><th key={k}>{k==='rows'?rowsLabel:k==='wallMs'?'평균 시간':metrics[k][0]}</th>)}</tr></thead>
       <tbody>{variants.map((v,i)=><tr key={i}><th>{variantLabel(i)}</th><td>{pathLabel(v)}</td>
         {fields.map(k=><td key={k}>{format(k,value(k,v.metrics[k]))}</td>)}</tr>)}</tbody></table></div>
     <div className="study-feedback"><strong>이번 실험에서 확인한 것</strong><p>{lessonObservation(detail,index)}</p></div>
-    <p>{compare.tradeoff}</p>
-    <p>{compare.headline} {compare.certainty}</p>
+    {last>0&&<><p>{compare.tradeoff}</p>
+    <p>{compare.headline} {compare.certainty}</p></>}
     <div className="study-actions">
       <a className="primary" href={'#/results/'+detail.id+'?lesson='+(index+1)}>실제 결과 자세히 보기 <ArrowRight/></a>
       {next&&<button className="outline" onClick={()=>load(next.target,{...next,from:detail.id})}>{next.label} <ChevronRight/></button>}
@@ -129,7 +137,7 @@ function Practice({index,spec,lesson,session,load}:{index:number;spec:Spec;lesso
       <CodePanel preview={preview} error={previewError}/></details>
     {reveal&&pick!==undefined?<div className="study-feedback"><strong>내 예상 · {lesson.options[pick]}</strong>
       <p>실험 전 가설은 ‘{lesson.options[lesson.answer]}’입니다. {lesson.why}</p>
-      {!running&&<button className="text-action" onClick={()=>{show(false);setDetail(undefined);setAttempt(undefined);select(undefined);fail('')}}>다시 예측하기</button>}
+      {!running&&<button className="text-action" onClick={()=>{rememberAttempt(index);show(false);setDetail(undefined);setAttempt(undefined);select(undefined);fail('')}}>다시 예측하기</button>}
     </div>:<Choices pick={pick} change={select} options={lesson.options}/>}
     {running?<div className="study-feedback" role="status"><p>{detail?.message||'Oracle에 측정을 요청하고 있어요.'}</p>
       <progress max={100} value={detail?.progress??0}/>
@@ -151,9 +159,11 @@ function Practice({index,spec,lesson,session,load}:{index:number;spec:Spec;lesso
   </section>
 }
 
-function Topic({index,section,session,load,done,complete}:{index:number;done:number[];complete:()=>void}&Props){
+function Topic({index,section,session,load,done,complete,id}:{index:number;done:number[];complete:()=>void}&Props){
   const step=Math.max(0,steps.findIndex(([s])=>s===section))
   const lesson=lessons[index]
+  const mission=lesson.slug==='mission'
+  const legacy=legacyTopics[Number(id)-1]
   const spec=useMemo(()=>({...preset(lesson.scenario,initial),...lesson.settings,size:100000,repetitions:5}),[lesson])
   return <div className="course study">
     <div className="study-nav">
@@ -163,34 +173,38 @@ function Topic({index,section,session,load,done,complete}:{index:number;done:num
       <span>{done.length} / {lessons.length} 완료</span>
     </div>
     <div className="study-title">
+      {legacy&&<a className="legacy-link" href={'#/learn/'+legacy+'/'+steps[step][0]}>개편 전 {id}강을 찾고 계신가요? {lessons[topics.indexOf(legacy)].title}로 이동 <ChevronRight/></a>}
       <span className="course-label">{lessonNumber(index)} · {lesson.title}</span>
       <h1>{lesson.question}</h1>
     </div>
     <div className="study-tabs">{steps.map(([,s],i)=><a href={jump(index,i)} key={s} aria-current={i===step?'step':undefined}>
-      <span>{i===3&&done.includes(index)?<CheckCircle2/>:i+1}</span>{s}
+      <span>{i===3&&done.includes(index)?<CheckCircle2/>:i+1}</span>{mission?['미션 안내','탐색 과정','설계와 실험','확인 퀴즈'][i]:s}
     </a>)}</div>
     {step===0?<section className="panel learning-sheet">
-      <h2><BookOpen/>오늘의 원리</h2><p className="study-concept">{lesson.concept}</p>
+      <h2><BookOpen/>{mission?'쇼핑몰 주문 조회 개선':'오늘의 원리'}</h2><p className="study-concept">{lesson.concept}</p>
+      {mission&&<div className="study-feedback"><strong>서비스 요구사항</strong><p>주문 100만 건에서 특정 고객의 최신 주문 100건을 보여 주세요. 새 주문도 계속 들어오고 저장 공간에 한계가 있어요. 인덱스를 직접 정하고, 어떤 비용을 감수할지 설명해 보세요.</p>
+        <p>관리자는 100만 건에서 조회와 삽입을 측정할 수 있어요. 방문자는 10만 건에서 조회를 실험하고 쓰기 비용은 설계로 검토해요.</p>
+        <a href={jump(index,2)} className="text-action">바로 설계하기 <ArrowRight/></a></div>}
       <dl className="study-terms">{lesson.terms.map(([key,def])=><div key={key}><dt>{key}</dt><dd>{def}</dd></div>)}</dl>
       <div className="study-feedback"><strong><Lightbulb/>관찰 포인트</strong><p>{lesson.watch}</p></div>
       <div className="study-actions"><a className="primary" href={jump(index,1)}>그림으로 따라가기 <ArrowRight/></a>
         <button className="text-action" onClick={()=>load(spec)}>자유 실험에서 열기 <ChevronRight/></button></div>
     </section>:step===1?<>
-      <Traversal spec={spec} focus={spec.indexes.length} reference={lessonReference(index,spec.indexes.length)}/>
+      {diagrams.includes(lesson.slug)?<ConceptDemo slug={lesson.slug}/>:<Traversal spec={spec} lesson={lesson.slug} focus={spec.indexes.length} reference={lessonReference(index,spec.indexes.length)}/>}
       <div className="study-actions"><span className="muted"><Search/> {lesson.watch}</span>
-        <a href={jump(index,2)} className="primary">결과 예측하기 <ArrowRight/></a></div>
-    </>:step===2?<Practice index={index} lesson={lesson} spec={spec} session={session} load={load}/>:<Quiz index={index} done={done.includes(index)} complete={complete}/>}
+        <a href={jump(index,2)} className="primary">{mission?'직접 설계하기':'결과 예측하기'} <ArrowRight/></a></div>
+    </>:step===2?(mission?<Mission key={String(session.admin)} session={session} index={index} spec={spec}/>:<Practice index={index} lesson={lesson} spec={spec} session={session} load={load}/>):<Quiz index={index} done={done.includes(index)} complete={complete}/>}
   </div>
 }
 
 export default function Learn(props:Props){
   const [done,setDone]=useState(readProgress)
-  const index=Number(props.id)-1
+  const index=props.id&&topics.includes(props.id)?topics.indexOf(props.id):Number(props.id)-1
   if(!Number.isInteger(index)||!lessons[index])return <CourseMap done={done}/>
   const complete=()=>{
     const next=Array.from(new Set([...readProgress(),...done,index]))
     setDone(next)
-    try{localStorage.setItem(progressKey,JSON.stringify(next))}catch{props.notice('이 브라우저에서는 진도를 영구 저장할 수 없어요.')}
+    try{localStorage.setItem(progressKey,JSON.stringify(next.map(i=>topics[i])))}catch{props.notice('이 브라우저에서는 진도를 영구 저장할 수 없어요.')}
   }
   return <Topic key={index} {...props} index={index} done={done} complete={complete}/>
 }

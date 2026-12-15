@@ -1,0 +1,33 @@
+.mission{display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+.mission .learning-sheet{margin:0;min-width:0}
+.mission .panel-head{flex-wrap:wrap}
+.mission .panel-head h2{margin-bottom:0}
+.mission .muted{margin-top:10px}
+.mission-tag{display:inline-flex;align-items:center;color:#067265;background:#e7f7f3;border-radius:8px;padding:7px 12px;font-size:13px;font-weight:640}
+.mission-layout{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:24px 0;gap:32px;border-block:1px solid var(--line);padding-block:24px}
+.mission-layout>div+div{padding-left:32px;border-left:1px solid var(--line)}
+.mission-layout h3{font-size:17px}
+.mission-layout h4{font-size:14px;font-weight:620}
+.mission fieldset{padding:0;border:0;min-width:0;margin:0}
+.mission fieldset .indexes{margin-top:16px;padding:0;border-top:none}
+.mission-picks{display:flex;flex-wrap:wrap;gap:6px;margin:11px 0 20px}
+.mission-picks button{font-size:14px;padding:9px 12px;background:#fff;border:1px solid var(--border);border-radius:10px;color:#49516c;font-weight:580}
+.mission-picks button[aria-pressed=true]{background:#f2f0ff;color:#523cd7;border-color:#ada0fb}
+.mission-picks button:hover{border-color:#7f6aed}
+.mission label:has(textarea){display:block;margin-top:15px;font-size:14px;font-weight:600;line-height:1.6}
+.mission label small{font-size:12px;font-weight:500;color:var(--muted)}
+.mission textarea{width:100%;display:block;resize:vertical;margin-top:7px;border:1px solid var(--border);border-radius:9px;padding:12px 14px;color:var(--ink);font:inherit;font-weight:400;min-height:90px;line-height:1.6}
+.mission-model summary{font-size:14px;font-weight:610;cursor:pointer;color:#5144b4;padding:5px 0}
+.mission-model .tv{margin-top:12px}
+.mission .mission-model{margin-bottom:20px}
+.mission-saved{display:grid;gap:8px;background:#f6f5ff;margin:18px 0;padding:18px 20px;border-radius:14px;font-size:14px}
+.mission-saved p{color:#4c5570;line-height:1.7;white-space:pre-wrap}
+.mission-saved code{font-size:13px;color:#533dbe;white-space:pre-wrap}
+.mission-saved .study-actions,.mission .next-action{margin-top:5px}
+@media(max-width:820px){
+ .mission-layout{grid-template-columns:minmax(0,1fr);gap:20px}
+ .mission-layout>div+div{border-left:0;padding-left:0;border-top:1px solid var(--line);padding-top:20px}
+ .mission-picks button{font-size:13px;padding:8px 10px}
+ .mission-tag{font-size:12px}
+ .mission-saved{padding:14px}
+}

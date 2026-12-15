@@ -3,8 +3,20 @@ import type {Spec} from './model'
 export type FollowUp = {from:string; target:Spec; label:string}
 export type Prediction = {lesson?:number; pick:string; prompt:string; hint?:string; fastest?:number}
 export type Attempt = {id:string; reused:boolean; pick:number}
-export const progressKey='index-lab.learn.completed.v1'
-const key=(name:string)=>'index-lab.learn.'+name
+export const progressKey='index-lab.learn.completed.v2'
+export const legacyTopics=['blocks','full','btree','rowid','selectivity','composite','covering','sort','function','skew','write','optimizer']
+const key=(name:string)=>'index-lab.learn.v2.'+name
+export function completed(topics:string[],read:(key:string)=>string|null){
+  const parse=(k:string):unknown[]=>{
+    try{const data=JSON.parse(read(k)||'[]');return Array.isArray(data)?data:[]}
+    catch{return []}
+  }
+  const done=new Set(parse(progressKey))
+  for(const old of parse('index-lab.learn.completed.v1')){
+    if(typeof old==='number'&&Number.isInteger(old)&&legacyTopics[old])done.add(legacyTopics[old])
+  }
+  return topics.flatMap((slug,i)=>done.has(slug)?[i]:[])
+}
 // A blocked Storage API must not prevent an experiment.
 const memory = new Map<string,unknown>()
 function stored<T>(name:string):T|undefined{
@@ -25,15 +37,14 @@ export function predictionFor(id:string,lesson?:number){
   if(p&&typeof p.pick==='string'&&typeof p.prompt==='string'&&(!p.hint||typeof p.hint==='string'))return p
 }
 export function lessonReference(index:number,focus:number){
-  // Lessons 6–8 and 12 compare the two index designs. Lesson 11 measures UPDATE against the baseline.
-  return focus>1&&[5,6,7,11].includes(index)?1:0
+  return focus>1&&[11,12,13,17].includes(index)?1:0
 }
 export function attemptFor(lesson:number){
   const a=stored<Attempt>('lesson.'+lesson)
   return a&&/^[a-f0-9-]{36}$/.test(a.id)&&Number.isInteger(a.pick)?a:undefined
 }
-export function rememberAttempt(lesson:number,attempt:Attempt){
-  save('lesson.'+lesson,attempt)
+export function rememberAttempt(lesson:number,attempt?:Attempt){
+  save('lesson.'+lesson,attempt??null)
 }
 export function followUps(s:Spec){
   const list:{label:string;target:Spec;watch:string}[]=[]

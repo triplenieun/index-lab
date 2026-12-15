@@ -83,7 +83,9 @@ function stepMeaning(s: Step, spec: Spec, v: Variant): string {
     : '앞 단계에서 읽은 행의 순서를 정하는 단계입니다.'
   if (name.includes('NOSORT') && name.includes('STOPKEY')) return '이미 정렬된 입력을 이용해 필요한 순위까지 읽는 단계입니다.'
   if (name.includes('STOPKEY')) return '요청한 개수까지만 결과를 넘기는 단계입니다.'
-  if (name.includes('AGGREGATE')) return '조건을 통과한 주문의 건수와 금액 합계를 계산하는 단계입니다.'
+  if (name.includes('AGGREGATE')) return spec.projection === 'product'
+    ? '조건을 통과한 주문의 건수, 금액 합계, 가장 큰 상품 번호를 계산하는 단계입니다.'
+    : '조건을 통과한 주문의 건수와 금액 합계를 계산하는 단계입니다.'
   if (name.startsWith('FILTER')) return '입력 행이 조건을 만족하는지 검사하는 단계입니다.'
   if (name.startsWith('SELECT STATEMENT')) return '하위 단계에서 얻은 최종 결과를 요청한 쪽에 돌려주는 단계입니다.'
   if (name.startsWith('UPDATE')) return '대상 주문의 금액과 상태를 변경하는 단계입니다.'
@@ -120,6 +122,7 @@ function suppliesQueryColumns(spec: Spec, v: Variant): boolean {
   const filter = fields[spec.predicate]
   if (!filter) return false
   const projected = spec.sort === 'NONE' ? ['amount'] : ['amount','customer_id','order_date']
+  if (spec.sort === 'NONE' && spec.projection === 'product') projected.push('product_id')
   return [...filter,...projected].every(field => v.columns.includes(field))
 }
 
@@ -269,12 +272,35 @@ export function lessonObservation(detail: Detail, lessonIndex: number): string {
       '조건에 맞는 주문의 비율은 측정하지 못했습니다.'
   }
   const reads = () => pair(1,2,'bufferGets','실행당 논리적 읽기는','블록')
+  const sortStep = (v: Variant) => {
+    const sort = v.plan.some(sortsRows) ? '결과를 따로 정렬하는 단계가 있습니다.' : '결과를 따로 정렬하는 단계가 보이지 않습니다.'
+    return sort + (v.plan.some(s => op(s).includes('STOPKEY')) ? ' 상위 건수를 제한하는 STOPKEY 단계가 있습니다.' : '')
+  }
+  const reading = (v: Variant, key: string, unit: string) => valid(v.metrics[key]) ? number(v.metrics[key]) + unit : '측정 불가'
   switch (lessonIndex) {
-    case 0:
+    case 0: { // SQL and result rows
+      if (spec.sort !== 'NONE') return '주문일 순서로 최대 100건을 반환하는 SQL입니다. 기준 설계의 실제 반환 건수는 ' + reading(base,'rows','건') + '입니다.'
+      return 'WHERE 조건에 해당한 주문은 ' + reading(base,'rows','건') + '입니다. SQL은 이 주문들을 집계해 ' +
+        (spec.projection === 'product' ? '건수, 금액 합계, 가장 큰 상품 번호' : '건수와 금액 합계') + '를 결과 한 행에 담습니다.'
+    }
+    case 1: // blocks
+      return '기준 설계에서 조건에 맞는 주문은 ' + reading(base,'rows','건') + '이고, 실행당 논리적 읽기는 ' +
+        reading(base,'bufferGets','블록') + '입니다. 같은 블록을 여러 번 요청하면 읽기 횟수에 각각 포함됩니다.'
+    case 2: // full scan
+      return [path(0,tableRead),path(1,tableRead)].join(' ')
+    case 3: // adding an index
       return pair(0,1,'rows','조건에 맞는 주문 수는','건') + ' ' + pair(0,1,'indexBytes','보조 인덱스에 할당된 공간은',' MiB',1048576)
-    case 1:
-      return path(1,tableRead)
-    case 2: {
+    case 4: { // plan
+      const i = a ? 1 : 0
+      const v = variants[i]
+      const cost = v.plan.find(s => s.parentId == null || s.parentId === s.id)?.cost ?? v.metrics.cost
+      const annotation = valid(cost) ? ' 계획의 최상위 예상 비용은 ' + number(cost) + '이며, 옵티마이저가 계산한 상대값입니다.' : ''
+      return path(i,item => {
+        const scan = item.plan.find(trial)
+        return scan ? '보조 인덱스 ' + scan.objectName + '을 읽는 ' + op(scan) + ' 연산이 있습니다.' : tableRead(item)
+      }) + annotation
+    }
+    case 5: { // B-tree
       const leaf = a?.metrics.leafBlocks, level = a?.metrics.blevel
       const structure = [valid(level) ? '루트에서 리프까지의 브랜치 단계 수는 ' + number(level) + '입니다.' : '',
         valid(leaf) ? '이 인덱스 전체의 리프 블록은 ' + number(leaf) + '개입니다.' : ''].filter(Boolean)
@@ -283,41 +309,75 @@ export function lessonObservation(detail: Detail, lessonIndex: number): string {
         return scan ? '추가한 보조 인덱스를 읽는 ' + op(scan) + ' 단계가 있습니다.' : tableRead(v)
       }),...structure].join(' ')
     }
-    case 3:
+    case 6: // ROWID lookup
       return path(1,tableRead)
-    case 4: {
+    case 7: { // buffer cache
+      const v = a ?? base
+      return label(a ? 1 : 0) + '의 실행당 평균 논리적 읽기는 ' + reading(v,'bufferGets','블록') +
+        '이고 물리적 읽기는 ' + reading(v,'diskReads','회') + '입니다. 두 번의 준비 실행을 끝낸 뒤 측정했습니다. 비어 있는 캐시에서의 첫 실행 비용은 별도로 측정해야 합니다.'
+    }
+    case 8: { // measurement units and variation
+      if (!a) return '기준 설계만 측정해 인덱스 A와 실행 시간을 비교할 수 없습니다.'
+      const comparison = explainComparison(detail,1,0)
+      return [comparison.headline,comparison.tradeoff,'A의 실행당 평균 CPU 시간은 ' + reading(a,'cpuMs',' ms') +
+        '이고, 응답 시간의 P95는 ' + reading(a,'p95Ms',' ms') + '입니다.'].filter(Boolean).join(' ')
+    }
+    case 9: { // selectivity
       const rare = spec.value === 'rare'
       return '이번 실험의 금액 하한은 ' + (rare ? '99,900' : '10,000') + '입니다. ' + selectivity() +
-        ' 하한을 ' + (rare ? '10,000' : '99,900') + '으로 바꾼 실험과 비교해야 두 구간의 차이를 확인할 수 있습니다.'
+        ' ' + path(1,tableRead) + ' 하한을 ' + (rare ? '10,000' : '99,900') + '으로 바꾼 실험과 비교해야 두 구간의 차이를 확인할 수 있습니다.'
     }
-    case 5:
+    case 10: { // clustering factor
+      const indexes = variants.slice(1).map((v, i) => label(i+1) + '의 클러스터링 팩터는 ' + reading(v,'clusteringFactor','') +
+        '이고 실행당 논리적 읽기는 ' + reading(v,'bufferGets','블록') + '입니다.')
+      return [...indexes,'이 통계는 인덱스 키 순서로 행을 찾을 때 테이블 블록이 얼마나 자주 바뀌는지 나타냅니다. 이번 실험은 같은 테이블 배치에서 측정했습니다.'].join(' ')
+    }
+    case 11: // composite keys
       return [reads(),path(1),path(2)].join(' ')
-    case 6:
+    case 12: // covering index
       return [path(1,tableRead),path(2,tableRead),pair(1,2,'indexBytes','보조 인덱스 할당 공간은',' MiB',1048576)].join(' ')
-    case 7: {
-      const sortStep = (v: Variant) => v.plan.some(sortsRows) ? '결과를 따로 정렬하는 단계가 있습니다.' :
-        '결과를 따로 정렬하는 단계가 보이지 않습니다.'
+    case 13: // sort
       return [path(1,sortStep),path(2,sortStep),pair(1,2,'rows','반환된 주문 수는','건')].join(' ')
-    }
-    case 8: {
+    case 14: { // function vs date range
       const usesFunction = spec.predicate === 'date_function'
       return '이번 실험은 ' + (usesFunction ? 'TRUNC 함수 조건' : '날짜 범위 조건') + '을 사용했습니다. ' + path(1) +
         ' 같은 하루를 ' + (usesFunction ? '날짜 범위' : 'TRUNC 함수') + ' 조건으로 측정해야 두 접근 경로를 비교할 수 있습니다.'
     }
-    case 9: {
+    case 15: { // skew
       const rare = spec.value === 'rare'
       return (rare ? '제주' : '서울') + '로 조회했습니다. ' + selectivity() + ' ' + path(1) +
         ' ' + (rare ? '서울' : '제주') + '로도 측정하면 지역별 후보의 비율을 비교할 수 있습니다.'
     }
-    case 10: {
+    case 16: { // optimizer cardinality estimates
+      // The aggregate emits one row. Compare the filter's access step with its
+      // own last output, never with the aggregate or the final SQL result.
+      const candidates = [1,0,2].flatMap(i => {
+        const v = variants[i]
+        if (!v) return []
+        const steps = v.plan.filter(s => full(s) || rowid(s) || trial(s))
+        return steps.map(step => ({i,step,actual:observed(v) && valid(step.actualRows)}))
+      })
+      const sample = candidates.find(x => x.actual && valid(x.step.estimatedRows)) ??
+        candidates.find(x => x.actual || valid(x.step.estimatedRows))
+      if (!sample) return '집계 전 행을 읽는 단계의 예상 행 수와 실제 행 수를 함께 확인할 수 없습니다.'
+      const {i,step,actual} = sample
+      const estimate = valid(step.estimatedRows) ? number(step.estimatedRows) + '건' : '측정 불가'
+      const output = actual ? number(step.actualRows!) + '건' : '측정 불가'
+      return label(i) + '의 ' + step.operation + ' 단계에서 예상한 출력은 ' + estimate + '이고, 마지막 실행의 실제 출력은 ' +
+        output + '입니다.' + (observed(variants[i]) ? '' : ' 이 단계는 예상 계획에서 가져왔습니다.')
+    }
+    case 17: // optimizer choice
+      return [selectivity(),path(1,tableRead),path(2,tableRead),reads()].join(' ')
+    case 18: { // writes
       const before = base.metrics.redoBytes, after = b?.metrics.redoBytes
       const change = valid(before) && valid(after) ? after === before ? ' 두 구성의 리두 크기가 같았습니다.' :
         ' B에서 리두가 ' + (after > before ? '늘었습니다.' : '줄었습니다.') : ''
       return pair(0,2,'redoBytes',spec.operation + '의 평균 리두 로그는',' KiB',1024) +
         change + ' ' + pair(0,2,'wallMs','평균 실행 시간은',' ms')
     }
-    case 11:
-      return [selectivity(),path(1,tableRead),path(2,tableRead),reads()].join(' ')
+    case 19: // final design exercise
+      return variants.map((v,i) => label(i) + '의 평균 시간은 ' + reading(v,'wallMs',' ms') + '이고, 반환된 주문은 ' +
+        reading(v,'rows','건') + '입니다. ' + path(i,sortStep)).join(' ')
     default:
       return '이 수업에 대응하는 측정 항목을 확인할 수 없습니다.'
   }

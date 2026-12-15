@@ -13,6 +13,27 @@ import static org.mockito.Mockito.*;
 class OracleEngineTest {
     private final OracleEngine engine = new OracleEngine("", "INDEX_LAB", "", 0);
 
+    @Test
+    void onlyFixedNonCoveringAggregateIsAllowedAndExistingSpecsRoundTrip() throws Exception {
+        var indexes = List.of(List.of("amount"));
+        var original = spec("SELECT", "amount", "NONE", indexes);
+        var json = new com.fasterxml.jackson.databind.ObjectMapper();
+        String old = json.writeValueAsString(original);
+        assertThat(old).doesNotContain("projection");
+        assertThat(json.readValue(old, Spec.class)).isEqualTo(original);
+        assertThat(engine.preview(original).sql()).doesNotContain("MAX(product_id)");
+        for (var mode : List.of("product", "unknown")) {
+            var projection = new Spec("selectivity", 100000, "uniform", "SELECT", "amount",
+                "NONE", "rare", 5, indexes, mode);
+            if (mode.equals("product")) {
+                assertThat(engine.preview(projection).sql()).contains("MAX(product_id)", "amount >= 99900");
+                assertThat(json.readValue(json.writeValueAsString(projection), Spec.class)).isEqualTo(projection);
+            } else assertThatThrownBy(() -> engine.preview(projection)).isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThatThrownBy(() -> engine.preview(new Spec("sort", 100000, "uniform", "SELECT",
+            "amount", "DESC", "rare", 5, indexes, "product"))).isInstanceOf(IllegalArgumentException.class);
+    }
+
     private Spec spec(String operation, String predicate, String sort, List<List<String>> indexes) {
         return new Spec("customer", 100_000, "uniform", operation, predicate, sort, "common", 10, indexes);
     }

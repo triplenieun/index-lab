@@ -6,11 +6,11 @@ export type ViewProps={session:Session;load:(s:Spec)=>void;notice:(text:string)=
 const status={QUEUED:'대기',RUNNING:'실험 중',COMPLETED:'완료',CANCELLED:'취소',FAILED:'실패'}
 export function description(s:Spec){
   return [sizeLabel(s.size),s.distribution==='uniform'?'균등 분포':'편중 분포',s.operation,
-    ...(s.operation==='SELECT'?[predicates[s.predicate],s.sort==='NONE'?'정렬 없음':s.sort]:['1,000건씩 롤백']),s.repetitions+'회'].join(' · ')
+    ...(s.operation==='SELECT'?[predicates[s.predicate],...(s.projection?['상품 번호 최댓값 포함']:[]),s.sort==='NONE'?'정렬 없음':s.sort]:['1,000건씩 롤백']),s.repetitions+'회'].join(' · ')
 }
 export function identical(a:Spec,b:Spec){
   return a.size===b.size && a.operation===b.operation && a.distribution===b.distribution && a.repetitions===b.repetitions &&
-    (a.operation!=='SELECT'||(a.predicate===b.predicate&&a.value===b.value&&a.sort===b.sort)) && JSON.stringify(a.indexes)===JSON.stringify(b.indexes)
+    (a.operation!=='SELECT'||(a.predicate===b.predicate&&a.value===b.value&&a.sort===b.sort&&a.projection===b.projection)) && JSON.stringify(a.indexes)===JSON.stringify(b.indexes)
 }
 export default function History({session,load,notice}:ViewProps){
   const [runs,set]=useState<Run[]>()
