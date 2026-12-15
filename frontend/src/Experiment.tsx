@@ -1,12 +1,15 @@
 import {useEffect, useState} from 'react'
 import {ArrowDown, ArrowRight, ArrowUp, Check, ChevronDown, CircleAlert, CodeXml, Copy, Database, FlaskConical, Info, Layers3, Lightbulb, Play, Plus, RotateCcw, Settings2, X} from 'lucide-react'
 import {choices, columns, covers, errorMessage, guestScenarios, guestSpec, initial, LabMode, predicates, preset, Preview, Probe, request, scenarios, Session, sizes, sizeLabel, Spec} from './model'
-import {Diagram} from './Tree'
+import {Traversal} from './Traversal'
+import {savePrediction, type FollowUp} from './learning'
+import {variantLabel} from './metrics'
 
 type EditorProps={
   spec:Spec; update:(value:Spec)=>void; session:Session; mode:LabMode
   changeMode:(mode:'guest'|'preview')=>void; usePreview:()=>void
-  onSubmit:(id:string,reused:boolean)=>void; notice:(s:string)=>void
+  follow?:FollowUp; clearFollow:()=>void
+  onSubmit:(id:string,reused:boolean,compare?:string)=>void; notice:(s:string)=>void
 }
 function Select({label,value,items,onChange}:{label:string;value:string;items:Record<string,string>;onChange:(v:string)=>void}){
   return <label className="field"><span>{label}</span>
@@ -93,7 +96,11 @@ export function CodePanel({preview,error}:{preview?:Preview;error?:string}){
   </section>
 }
 
-export default function Experiment({spec,update,session,mode,changeMode,usePreview,onSubmit,notice}:EditorProps){
+export default function Experiment({spec,update,session,mode,changeMode,usePreview,onSubmit,notice,follow,clearFollow}:EditorProps){
+  const [guess,setGuess]=useState<number>()
+  const matches=follow&&JSON.stringify(spec)===JSON.stringify(follow.target)
+  const prompt='평균 실행 시간이 가장 짧을 것 같은 설계는 무엇인가요?'
+  const guesses=['기준',...spec.indexes.map((_,i)=>variantLabel(i+1)),'비슷할 것 같아요']
   const [preview,setPreview]=useState<Preview>()
   const [error,setError]=useState('')
   const [runError,setRunError]=useState('')
@@ -116,6 +123,7 @@ export default function Experiment({spec,update,session,mode,changeMode,usePrevi
       .catch(e=>{if(active)setError(errorMessage(e))}),110)
     return ()=>{clearTimeout(timer);active=false}
   },[spec,session,guest])
+  useEffect(()=>setGuess(undefined),[spec,mode])
   async function run(){
     if(mode==='preview')return
     setBusy(true)
@@ -125,7 +133,8 @@ export default function Experiment({spec,update,session,mode,changeMode,usePrevi
       const current=guest?await request<Session>('api/session'):session
       if(guest)setRemaining(current.guestRemaining)
       const job=await request<{id:string;reused?:boolean}>(guest?'api/guest-runs':'api/runs',current,spec)
-      onSubmit(job.id,job.reused===true)
+      savePrediction(job.id,guess===undefined?undefined:{prompt,pick:guesses[guess],fastest:guess>spec.indexes.length?-1:guess})
+      onSubmit(job.id,job.reused===true,matches?follow.from:undefined)
     } catch(e){ setRunError(errorMessage(e)) }
     finally { setBusy(false) }
   }
@@ -142,6 +151,9 @@ export default function Experiment({spec,update,session,mode,changeMode,usePrevi
       </div>
       <p>{guest?'로그인 없이 Oracle에서 인덱스 성능을 직접 측정하세요.':'최대 1천만 건과 쓰기 작업까지 SQL과 인덱스를 설계해 보세요.'}</p>
     </div>}
+    {follow&&<div className="lab-compare note"><Info/><div><strong>{follow.label}</strong>
+      <p>{matches?'변경할 조건 하나를 적용했어요. 실행하면 바로 앞 실험과 나란히 비교합니다.':'설정이 달라졌어요. 새 결과만 열립니다.'}</p></div>
+      <button className="text-action" onClick={clearFollow}>비교 해제</button></div>}
     <div className="workspace">
     <section className="panel settings">
       <div className="panel-head"><h2><Settings2/>실험 설정</h2>
@@ -176,10 +188,16 @@ export default function Experiment({spec,update,session,mode,changeMode,usePrevi
       <IndexEditor key={spec.scenario} spec={spec} change={indexes=>change({indexes})}/>
     </section>
     <div className="right-column">
-      <Diagram spec={spec}/>
+      <Traversal spec={spec}/>
       <CodePanel preview={preview} error={error}/>
       <aside className="lesson"><Lightbulb/><div><strong>관찰 포인트</strong><p>{preview?.expectation||error||'실험 조건을 분석하고 있어요.'}</p></div></aside>
-      <div className={session.admin?'':'visit-launch'}>
+    </div>
+    <div className="lab-launch">
+      <div className="visit-launch">
+        {mode!=='preview'&&spec.indexes.length>0&&<div className="quick-predict">
+          <strong>실험 전 예측 <small>선택 사항</small></strong>
+          <p>{prompt}</p><div>{guesses.map((g,i)=><button key={g} aria-pressed={guess===i} onClick={()=>setGuess(guess===i?undefined:i)}>{g}</button>)}</div>
+        </div>}
         {guest&&<p className="run-policy"><strong>새 실험 {session.csrf?remaining:'–'}회 남음</strong> · IP당 최근 1시간에 {session.guestLimit}회까지<br/>
           같은 조건으로 24시간 안에 측정한 방문자 결과가 있으면 횟수 차감 없이 보여드려요. DB에서는 한 번에 한 실험만 실행해요.</p>}
         {mode==='preview'&&<p className="run-policy">{select?'현재 조회 조건과 인덱스를 방문자 실험으로 옮겨 10만 건에서 5회 측정할 수 있어요.':'쓰기 작업은 관리자만 실행할 수 있어요. 방문자 실험에서는 고객별 주문 조회부터 시작할 수 있어요.'}</p>}
